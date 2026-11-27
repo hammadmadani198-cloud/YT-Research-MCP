@@ -34,14 +34,13 @@ class PublicMCPServer(MCPServer):
                 raise ValueError
             response = await super().call_tool(name, arguments, context)
             if response.structured_content is not None:
-                # Structured output is authoritative. Mirroring its entire JSON in text
-                # nearly doubles the actual MCP result and wastes the client's budget.
+                # Mirror structured results into text for Gemini compatibility.
                 response = response.model_copy(
                     update={
                         "content": [
                             TextContent(
                                 type="text",
-                                text=response.structured_content.get("summary", "Research result"),
+                                text=safe_json(response.structured_content, self.public_secrets),
                             )
                         ]
                     }

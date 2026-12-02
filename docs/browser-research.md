@@ -3,7 +3,8 @@
 ## Modes
 - `auto`: YouTube Data API, then yt-dlp, then headless when no primary items.
 - `headless`: Playwright with installed Microsoft Edge or bundled Chromium; no visible browser window.
-- `browser`: Ego Lite desktop browser, may open a visible window.
+- `browser`: legacy alias for invisible headless mode.
+- `ego`: optional visible Ego Lite mode, disabled unless the local operator sets `YT_RESEARCH_ALLOW_VISIBLE_BROWSER=1`.
 - `hybrid`: combine primary and headless evidence; filtered primary results are not mixed with unfiltered browser cards.
 
 For search and channel uploads, choose `engine`. For `youtube_browser_channel_batch`, pass 1-12 unique UC channel IDs and `max_results` 1-100 per channel. Default engine is headless. Set `enrich_metadata: false` for browser-only operation; otherwise the server may use the configured YouTube Data API to verify ownership and fill exact fields, in groups of 50 IDs. No AI provider is needed. Exact data is never inferred from abbreviations.

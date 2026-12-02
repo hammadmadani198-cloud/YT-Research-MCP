@@ -68,10 +68,11 @@ async def test_browser_modes_and_batch(monkeypatch):
             items=[{"id": "abcdefghijk", "title": "API", "views": 123}],
         )
 
+    monkeypatch.setenv("YT_RESEARCH_ALLOW_VISIBLE_BROWSER", "1")
     monkeypatch.setattr(e, "collect", collect)
     monkeypatch.setattr(g.headless_research, "collect", collect)
     monkeypatch.setattr(g, "_legacy_search", legacy)
-    a = await g.search(Settings(), g.SearchRequest(query="test", engine="browser", order="date"))
+    a = await g.search(Settings(), g.SearchRequest(query="test", engine="ego", order="date"))
     assert a.source == "ego_lite" and a.state == "partial"
     assert "date/order" in " ".join(a.warnings)
     b = await g.search(Settings(), g.SearchRequest(query="test", engine="hybrid"))
@@ -83,7 +84,7 @@ async def test_browser_modes_and_batch(monkeypatch):
     c = await g.search(Settings(), g.SearchRequest(query="test"))
     assert c.source == "youtube_data_api"
     batch = await g.browser_batch(
-        g.BrowserBatchRequest(channel_ids=["UC" + "A" * 22, "UC" + "B" * 22], engine="browser")
+        g.BrowserBatchRequest(channel_ids=["UC" + "A" * 22, "UC" + "B" * 22], engine="ego")
     )
     assert batch.metadata["parallel_workers"] == 2 and len(batch.items) == 2
     bad = await g.browser_batch(g.BrowserBatchRequest(channel_ids=["https://example.com"]))
@@ -92,8 +93,9 @@ async def test_browser_modes_and_batch(monkeypatch):
 
 @pytest.mark.anyio
 async def test_browser_missing_is_not_success(monkeypatch):
+    monkeypatch.setenv("YT_RESEARCH_ALLOW_VISIBLE_BROWSER", "1")
     monkeypatch.setattr(e, "executable", lambda: None)
-    result = await g.search(Settings(), g.SearchRequest(query="test", engine="browser"))
+    result = await g.search(Settings(), g.SearchRequest(query="test", engine="ego"))
     assert result.state == "unavailable" and not result.items
 
 
@@ -177,13 +179,14 @@ async def test_headless_default_and_explicit_ego(monkeypatch):
         return [{"key": j["key"], "items": [], "warning": None} for j in jobs]
 
     monkeypatch.setattr(g.headless_research, "collect", headless)
+    monkeypatch.setenv("YT_RESEARCH_ALLOW_VISIBLE_BROWSER", "1")
     monkeypatch.setattr(e, "collect", ego)
     ids = ["UC" + "A" * 22]
     assert (
         await g.browser_batch(g.BrowserBatchRequest(channel_ids=ids))
     ).source == "playwright_headless"
     assert (
-        await g.browser_batch(g.BrowserBatchRequest(channel_ids=ids, engine="browser"))
+        await g.browser_batch(g.BrowserBatchRequest(channel_ids=ids, engine="ego"))
     ).source == "ego_lite"
     assert calls == ["headless", "ego"]
 
@@ -280,3 +283,30 @@ async def test_ego_failed_wave_preserves_completed_wave(monkeypatch):
     assert len(rows) == 10 and len(calls) == 2
     assert sum(bool(r["items"]) for r in rows) == 3
     assert all(r["warning"] for r in rows[3:])
+
+
+@pytest.mark.anyio
+async def test_legacy_browser_never_launches_visible(monkeypatch):
+    monkeypatch.delenv("YT_RESEARCH_ALLOW_VISIBLE_BROWSER", raising=False)
+
+    async def headless(jobs):
+        return [{"key": j["key"], "items": [], "warning": None} for j in jobs]
+
+    async def forbidden(jobs):
+        pytest.fail("Visible browser must not launch")
+
+    monkeypatch.setattr(g.headless_research, "collect", headless)
+    monkeypatch.setattr(e, "collect", forbidden)
+    key = "UC" + "A" * 22
+    assert (
+        await g.browser_batch(g.BrowserBatchRequest(channel_ids=[key], engine="browser"))
+    ).source == "playwright_headless"
+    assert (
+        await g.search(Settings(), g.SearchRequest(query="test", engine="browser"))
+    ).source == "playwright_headless"
+    assert (
+        await g.channel(Settings(), g.ChannelRequest(channel_id=key, engine="browser"))
+    ).source == "playwright_headless"
+    assert (
+        await g.browser_batch(g.BrowserBatchRequest(channel_ids=[key], engine="ego"))
+    ).state == "unavailable"

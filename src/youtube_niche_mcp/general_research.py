@@ -27,7 +27,7 @@ from youtube_niche_mcp.config import Settings
 class SearchRequest(BaseModel):
     query: str = Field(min_length=2, max_length=250)
     max_results: int = Field(default=10, ge=1, le=25)
-    engine: Literal["auto", "browser", "headless", "hybrid"] = "auto"
+    engine: Literal["auto", "browser", "headless", "hybrid", "ego"] = "auto"
     order: Literal["relevance", "date", "viewCount"] = "relevance"
     published_after: str | None = Field(default=None, max_length=30)
     published_before: str | None = Field(default=None, max_length=30)
@@ -38,7 +38,7 @@ class VideoRequest(BaseModel):
 
 
 class ChannelRequest(BaseModel):
-    engine: Literal["auto", "browser", "headless", "hybrid"] = "auto"
+    engine: Literal["auto", "browser", "headless", "hybrid", "ego"] = "auto"
     channel_id: str = Field(pattern=r"^UC[A-Za-z0-9_-]{22}$")
     max_results: int = Field(default=10, ge=1, le=25)
 
@@ -363,13 +363,20 @@ async def _legacy_channel(settings: Settings, req: ChannelRequest) -> GeneralRes
 
 class BrowserBatchRequest(BaseModel):
     enrich_metadata: bool = True
-    engine: Literal["headless", "browser"] = "headless"
+    engine: Literal["headless", "browser", "ego"] = "headless"
     channel_ids: list[str] = Field(min_length=1, max_length=12)
     max_results: int = Field(default=25, ge=1, le=100)
 
 
 async def _browser_result(jobs: list[dict], engine: str = "headless") -> GeneralResult:
-    headless = engine == "headless"
+    # Legacy chats may still send engine="browser". Never let that open a window.
+    if engine == "ego" and os.getenv("YT_RESEARCH_ALLOW_VISIBLE_BROWSER") != "1":
+        return GeneralResult(
+            state="unavailable",
+            source="ego_lite",
+            summary="Visible browser disabled; use headless instead",
+        )
+    headless = engine != "ego"
     adapter = headless_research if headless else ego_research
     source = "playwright_headless" if headless else "ego_lite"
     label = "Playwright Headless" if headless else "Ego Lite"
@@ -432,7 +439,7 @@ def _combine(primary: GeneralResult, browser: GeneralResult, limit: int) -> Gene
 
 async def search(settings: Settings, req: SearchRequest) -> GeneralResult:
     job = ego_research.search_job(req.query, req.max_results)
-    if req.engine in ("browser", "headless"):
+    if req.engine in ("browser", "headless", "ego"):
         result = await _browser_result([job], req.engine)
     else:
         primary = await _legacy_search(settings, req)
@@ -453,7 +460,7 @@ async def search(settings: Settings, req: SearchRequest) -> GeneralResult:
 
 async def channel(settings: Settings, req: ChannelRequest) -> GeneralResult:
     job = ego_research.channel_job(req.channel_id, req.max_results)
-    if req.engine in ("browser", "headless"):
+    if req.engine in ("browser", "headless", "ego"):
         return await _browser_result([job], req.engine)
     primary = await _legacy_channel(settings, req)
     if req.engine == "auto" and (primary.items or not headless_research.available()):
@@ -680,7 +687,7 @@ def register(server, settings: Settings) -> None:
 
     @server.tool(
         name="youtube_search",
-        description="Search YouTube: API/yt-dlp first; headless, Ego Lite browser, or hybrid mode.",
+        description="Search YouTube: API/yt-dlp; browser/headless invisible; hybrid supported.",
         structured_output=True,
         annotations=annotations,
     )
@@ -698,7 +705,7 @@ def register(server, settings: Settings) -> None:
 
     @server.tool(
         name="youtube_channel_uploads",
-        description="Recent uploads: API/yt-dlp first; headless, Ego Lite browser, or hybrid mode.",
+        description="Recent uploads: API/yt-dlp; browser/headless invisible; hybrid supported.",
         structured_output=True,
         annotations=annotations,
     )
@@ -707,7 +714,7 @@ def register(server, settings: Settings) -> None:
 
     @server.tool(
         name="youtube_browser_channel_batch",
-        description="Batch: 12 channels, 3 tabs; default headless, optional Ego Lite.",
+        description="Batch: 12 channels, 3 tabs; browser/headless never open visible windows.",
         structured_output=True,
         annotations=annotations,
     )

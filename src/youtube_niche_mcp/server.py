@@ -65,7 +65,8 @@ def create_server(settings: Settings | None = None, **runtime_options) -> Public
             version=__version__,
             instructions=(
                 "General public YouTube research only. YouTube Data API first, yt-dlp fallback, "
-                "local Watch Video engine. No niche approval rules, no NexLev and no other MCP."
+                "optional local Ego Lite browser, local Watch Video engine. "
+                "No niche approval rules, no NexLev and no other MCP."
             ),
         )
         server.public_secrets = (
@@ -75,6 +76,7 @@ def create_server(settings: Settings | None = None, **runtime_options) -> Public
             "youtube_search",
             "youtube_video_details",
             "youtube_channel_uploads",
+            "youtube_browser_channel_batch",
             "youtube_watch_video",
             "youtube_watch_health",
             "youtube_watch_status",
@@ -99,7 +101,9 @@ def create_server(settings: Settings | None = None, **runtime_options) -> Public
                     "niche_decision_rules": "disabled",
                     "nexlev": "disabled",
                     "external_mcp": "none",
-                    "data_priority": ["youtube_data_api", "yt_dlp"],
+                    "data_priority": ["youtube_data_api", "yt_dlp", "playwright_headless"],
+                    "headless_available": general_research.headless_research.available(),
+                    "ego_cli_available": general_research.ego_research.executable() is not None,
                     "watch": "local_watch_engine",
                     "youtube_api_key_present": bool(settings.youtube_api_key),
                 }

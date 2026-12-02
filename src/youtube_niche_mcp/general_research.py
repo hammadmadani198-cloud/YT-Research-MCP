@@ -12,12 +12,14 @@ import os
 import re
 import shutil
 import subprocess
+import time
 from pathlib import Path
 from typing import Literal
 
 from mcp.types import ImageContent, TextContent, ToolAnnotations
 from pydantic import BaseModel, Field
 
+from youtube_niche_mcp import ego_research, headless_research
 from youtube_niche_mcp.api.client import APIError, YouTubeClient
 from youtube_niche_mcp.config import Settings
 
@@ -25,6 +27,7 @@ from youtube_niche_mcp.config import Settings
 class SearchRequest(BaseModel):
     query: str = Field(min_length=2, max_length=250)
     max_results: int = Field(default=10, ge=1, le=25)
+    engine: Literal["auto", "browser", "headless", "hybrid"] = "auto"
     order: Literal["relevance", "date", "viewCount"] = "relevance"
     published_after: str | None = Field(default=None, max_length=30)
     published_before: str | None = Field(default=None, max_length=30)
@@ -35,6 +38,7 @@ class VideoRequest(BaseModel):
 
 
 class ChannelRequest(BaseModel):
+    engine: Literal["auto", "browser", "headless", "hybrid"] = "auto"
     channel_id: str = Field(pattern=r"^UC[A-Za-z0-9_-]{22}$")
     max_results: int = Field(default=10, ge=1, le=25)
 
@@ -197,7 +201,7 @@ async def enrich_missing(records: list[dict]) -> tuple[list[dict], int]:
     return records, filled
 
 
-async def search(settings: Settings, req: SearchRequest) -> GeneralResult:
+async def _legacy_search(settings: Settings, req: SearchRequest) -> GeneralResult:
     notes: list[str] = []
     if settings.youtube_api_key:
         try:
@@ -300,7 +304,7 @@ async def video(settings: Settings, req: VideoRequest) -> GeneralResult:
     return GeneralResult(state="unavailable", summary="Video data unavailable", warnings=notes)
 
 
-async def channel(settings: Settings, req: ChannelRequest) -> GeneralResult:
+async def _legacy_channel(settings: Settings, req: ChannelRequest) -> GeneralResult:
     notes = []
     if settings.youtube_api_key:
         try:
@@ -355,6 +359,186 @@ async def channel(settings: Settings, req: ChannelRequest) -> GeneralResult:
     except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as exc:
         notes.append(f"yt-dlp unavailable: {type(exc).__name__}.")
     return GeneralResult(state="unavailable", summary="Channel data unavailable", warnings=notes)
+
+
+class BrowserBatchRequest(BaseModel):
+    enrich_metadata: bool = True
+    engine: Literal["headless", "browser"] = "headless"
+    channel_ids: list[str] = Field(min_length=1, max_length=12)
+    max_results: int = Field(default=25, ge=1, le=100)
+
+
+async def _browser_result(jobs: list[dict], engine: str = "headless") -> GeneralResult:
+    headless = engine == "headless"
+    adapter = headless_research if headless else ego_research
+    source = "playwright_headless" if headless else "ego_lite"
+    label = "Playwright Headless" if headless else "Ego Lite"
+    try:
+        batches = await adapter.collect(jobs)
+    except (RuntimeError, ValueError, OSError, subprocess.TimeoutExpired) as exc:
+        return GeneralResult(
+            state="unavailable",
+            summary=f"{label} browser unavailable",
+            source=source,
+            warnings=[str(exc) if isinstance(exc, RuntimeError) else type(exc).__name__],
+        )
+    items = [
+        dict(item, research_target=batch["key"]) for batch in batches for item in batch["items"]
+    ]
+    notes = [
+        "Browser evidence is not API-equivalent; relative dates and abbreviated views remain raw."
+    ]
+    notes.extend(f"{b['key']}: {b['warning']}" for b in batches if b.get("warning"))
+    notes.extend(f"{b['key']}: no visible video cards collected" for b in batches if not b["items"])
+    return GeneralResult(
+        state="partial" if items else "unavailable",
+        summary=f"{len(items)} visible video cards from {label}",
+        source=source,
+        items=items,
+        warnings=notes,
+        metadata={
+            "targets": len(jobs),
+            "parallel_workers": min(ego_research.WORKERS, len(jobs)),
+            "per_target_counts": {b["key"]: len(b["items"]) for b in batches},
+        },
+    )
+
+
+def _combine(primary: GeneralResult, browser: GeneralResult, limit: int) -> GeneralResult:
+    if not browser.items:
+        return primary.model_copy(update={"warnings": primary.warnings + browser.warnings})
+    if not primary.items:
+        return browser.model_copy(update={"warnings": primary.warnings + browser.warnings})
+    records = {item["id"]: dict(item) for item in primary.items if item.get("id")}
+    for row in browser.items:
+        vid = row["id"]
+        if vid in records:
+            records[vid]["browser_evidence"] = row
+        elif len(records) < limit:
+            records[vid] = row
+    return GeneralResult(
+        state="partial",
+        summary="API/yt-dlp and browser research",
+        source="hybrid",
+        items=list(records.values()),
+        warnings=primary.warnings + browser.warnings,
+        metadata={
+            **primary.metadata,
+            "primary_source": primary.source,
+            "browser_matches": len(browser.items),
+        },
+    )
+
+
+async def search(settings: Settings, req: SearchRequest) -> GeneralResult:
+    job = ego_research.search_job(req.query, req.max_results)
+    if req.engine in ("browser", "headless"):
+        result = await _browser_result([job], req.engine)
+    else:
+        primary = await _legacy_search(settings, req)
+        if req.engine == "auto" and (primary.items or not headless_research.available()):
+            return primary
+        if primary.items and (
+            req.order != "relevance" or req.published_after or req.published_before
+        ):
+            primary.warnings.append(
+                "Filtered primary results retained; browser additions would not guarantee filters."
+            )
+            return primary
+        result = _combine(primary, await _browser_result([job]), req.max_results)
+    if req.order != "relevance" or req.published_after or req.published_before:
+        result.warnings.append("Browser results do not guarantee requested date/order filters.")
+    return result
+
+
+async def channel(settings: Settings, req: ChannelRequest) -> GeneralResult:
+    job = ego_research.channel_job(req.channel_id, req.max_results)
+    if req.engine in ("browser", "headless"):
+        return await _browser_result([job], req.engine)
+    primary = await _legacy_channel(settings, req)
+    if req.engine == "auto" and (primary.items or not headless_research.available()):
+        return primary
+    return _combine(primary, await _browser_result([job]), req.max_results)
+
+
+async def _verify_browser_items(settings: Settings, result: GeneralResult) -> GeneralResult:
+    """Use batches of 50 IDs; never turn a listing claim into verified ownership."""
+    if not settings.youtube_api_key or not result.items:
+        if result.items:
+            result.warnings.append(
+                "API enrichment unavailable; individual ownership may be unverified."
+            )
+        return result
+    ids = list(dict.fromkeys(row["id"] for row in result.items if row.get("id")))
+    verified = {}
+    failures = 0
+    deadline = time.monotonic() + 30
+    for start in range(0, len(ids), 50):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            failures += 1
+            break
+        try:
+            records = await asyncio.wait_for(
+                api_videos(settings, ids[start : start + 50]), timeout=min(12, remaining)
+            )
+            verified.update((row["id"], row) for row in records if row.get("id"))
+        except (APIError, RuntimeError, OSError, ValueError, TimeoutError):
+            failures += 1
+            # Stop on provider error instead of burning more quota.
+            break
+    kept = []
+    conflicts = 0
+    for row in result.items:
+        api = verified.get(row.get("id"))
+        if api:
+            target = row.get("listed_on_channel_id")
+            if target and api.get("channel_id") != target:
+                conflicts += 1
+                continue
+            raw = dict(row)
+            row = dict(row, **{k: v for k, v in api.items() if v is not None})
+            row["source"] = raw.get("source")
+            row["browser_evidence"] = raw
+            row["metadata_source"] = "youtube_data_api"
+            row["channel_name_source"] = (
+                "youtube_data_api" if api.get("channel") else raw.get("channel_name_source")
+            )
+            row["ownership_status"] = (
+                "api_verified" if api.get("channel_id") else "not_individually_verified"
+            )
+        kept.append(row)
+    result.items = kept
+    if "per_target_counts" in result.metadata:
+        result.metadata["per_target_counts"] = {
+            k: sum(r.get("research_target") == k for r in kept)
+            for k in result.metadata["per_target_counts"]
+        }
+    result.metadata.update(
+        api_enriched=sum(r.get("metadata_source") == "youtube_data_api" for r in kept),
+        ownership_conflicts_excluded=conflicts,
+        api_enrichment_failures=failures,
+    )
+    result.summary = f"{len(kept)} browser results after optional API verification"
+    if conflicts or failures or len(verified) < len(ids):
+        result.warnings.append(
+            "Some ownership/metadata checks failed or conflicted; see verification fields."
+        )
+    if not kept:
+        result.state = "unavailable"
+    return result
+
+
+async def browser_batch(
+    req: BrowserBatchRequest, settings: Settings | None = None
+) -> GeneralResult:
+    if any(not ego_research.CHANNEL.fullmatch(x) for x in req.channel_ids):
+        return GeneralResult(state="invalid_input", summary="Use valid YouTube channel IDs")
+    jobs = [ego_research.channel_job(x, req.max_results) for x in dict.fromkeys(req.channel_ids)]
+    result = await _browser_result(jobs, req.engine)
+    if req.enrich_metadata and settings is not None:
+        result = await _verify_browser_items(settings, result)
+    return result
 
 
 WATCH_ROOT = Path(os.getenv("YT_RESEARCH_WATCH_ROOT", r"D:\LocalMCPs\WatchMCP"))
@@ -496,7 +680,7 @@ def register(server, settings: Settings) -> None:
 
     @server.tool(
         name="youtube_search",
-        description="Search public YouTube: Data API first, yt-dlp fallback. No niche verdicts.",
+        description="Search YouTube: API/yt-dlp first; headless, Ego Lite browser, or hybrid mode.",
         structured_output=True,
         annotations=annotations,
     )
@@ -514,12 +698,21 @@ def register(server, settings: Settings) -> None:
 
     @server.tool(
         name="youtube_channel_uploads",
-        description="Get recent uploads via official API, fallback yt-dlp.",
+        description="Recent uploads: API/yt-dlp first; headless, Ego Lite browser, or hybrid mode.",
         structured_output=True,
         annotations=annotations,
     )
     async def do_channel(request: ChannelRequest) -> GeneralResult:
         return await channel(settings, request)
+
+    @server.tool(
+        name="youtube_browser_channel_batch",
+        description="Batch: 12 channels, 3 tabs; default headless, optional Ego Lite.",
+        structured_output=True,
+        annotations=annotations,
+    )
+    async def do_browser_batch(request: BrowserBatchRequest) -> GeneralResult:
+        return await browser_batch(request, settings)
 
     @server.tool(
         name="youtube_watch_health",

@@ -22,6 +22,7 @@ async def test_general_profile_has_no_niche_or_watchlist_tools(monkeypatch):
             "youtube_search",
             "youtube_video_details",
             "youtube_channel_uploads",
+            "youtube_browser_channel_batch",
             "youtube_watch_video",
             "youtube_watch_health",
             "youtube_watch_status",

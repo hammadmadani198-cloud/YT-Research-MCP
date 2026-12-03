@@ -1,0 +1,20 @@
+{
+  "mcpServers": {
+    "yt-research": {
+      "type": "stdio",
+      "command": "powershell.exe",
+      "args": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "<absolute-repository-path>/scripts/run-yt-research.ps1"
+      ],
+      "env": {
+        "YT_RESEARCH_ALLOW_VISIBLE_BROWSER": "0",
+        "YTNMCP_LOG_LEVEL": "INFO"
+      }
+    }
+  }
+}

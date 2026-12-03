@@ -1,10 +1,15 @@
 # YT Research — YouTube Research MCP
 
 A Python MCP server for evidence-grounded public YouTube research.
-**15 active research tools**, with YouTube metadata, outliers and caption retrieval.
+**16 registered general research tools**, including headless browser batch research,
+YouTube metadata, outliers and caption retrieval.
 
 ## Capabilities
 - Search public videos and retrieve public video/channel metadata.
+- Invisible Playwright Headless browser discovery and channel batches (up to 12
+  channels, 100 cards each, 3 workers); optional API metadata verification.
+- Auto, headless, legacy browser alias, hybrid and optional explicit Ego modes.
+  Visible Ego Lite requires a separate installation and explicit opt-in.
 - Paginate up to 300 uploads; identify provisional 2x/5x/10x
   current-view age-cohort outliers and recent 30/90-day publishing windows.
 - Plan four video-inspection stages and review evidence-labelled Watch jobs.
@@ -14,13 +19,25 @@ A Python MCP server for evidence-grounded public YouTube research.
   transcript API first, yt-dlp second, optional local Go InnerTube third.
   Go source/binary are not included in this shared repository.
 
-## Install (Python 3.12+)
-Create a virtualenv and install dependencies:
-  py -3.12 -m venv .venv
-  .venv/Scripts/python.exe -m pip install -e ".[dev,transcripts]"
-Set YT_RESEARCH_GENERAL=1 and your own YOUTUBE_API_KEY in the process
-environment. Launch the server using python -m youtube_niche_mcp.server.
-On Windows, scripts/run-yt-research.ps1 also sets the general-research profile.
+## Portable Windows setup (Python 3.12+)
+Clone or extract the source into any Windows directory. Run:
+  powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup-yt-research.ps1
+
+The installer creates a local virtual environment and installs the MCP,
+Playwright Headless, youtube-transcript-api and yt-dlp. It uses installed
+Edge or downloads a checkout-local Chromium headless shell, and verifies
+the 16 registered general tools offline. No paid API is needed for setup.
+
+Connect the local host using docs/mcp-config.yt-research.example.json
+and replace its checkout path placeholder. The stdio launcher is
+scripts/run-yt-research.ps1. Supply your own YOUTUBE_API_KEY through the
+host environment for official API metadata. Optional Go and Watch paths
+must refer to separately installed local components. Re-run setup after
+updating the source; recreate the virtual environment if relocating it.
+
+Full instructions: docs/yt-research-portable-setup.md.
+Browser behavior: docs/browser-research.md.
+Unified collection V1 is a proposed roadmap, not an implemented upgrade.
 
 ## Important limitations
 - Ratios use current lifetime views, NOT actual historical Day-7/30 views.
@@ -40,8 +57,8 @@ For public sharing, first review privacy, copyrights and dependencies.
 To sync future committed changes, authorize GitHub CLI and install
 the source post-commit hook using:
   python scripts/sync-github-share.py --install-hook
-Each push uses a temporary GitHub checkout on D: and removes it after
-pushing. No permanent duplicate checkout is required.
+Each push uses a temporary GitHub checkout under the source data directory
+and removes it afterward. No permanent duplicate checkout is required.
 
 No open-source license has been selected. Public visibility by itself
 does not grant third-party reuse rights.

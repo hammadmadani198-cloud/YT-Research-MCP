@@ -19,7 +19,7 @@ from typing import Literal
 from mcp.types import ImageContent, TextContent, ToolAnnotations
 from pydantic import BaseModel, Field
 
-from youtube_niche_mcp import ego_research, headless_research
+from youtube_niche_mcp import ego_research
 from youtube_niche_mcp.api.client import APIError, YouTubeClient
 from youtube_niche_mcp.config import Settings
 
@@ -363,23 +363,16 @@ async def _legacy_channel(settings: Settings, req: ChannelRequest) -> GeneralRes
 
 class BrowserBatchRequest(BaseModel):
     enrich_metadata: bool = True
-    engine: Literal["headless", "browser", "ego"] = "headless"
+    engine: Literal["headless", "browser", "ego"] = "ego"
     channel_ids: list[str] = Field(min_length=1, max_length=12)
     max_results: int = Field(default=25, ge=1, le=100)
 
 
-async def _browser_result(jobs: list[dict], engine: str = "headless") -> GeneralResult:
-    # Legacy chats may still send engine="browser". Never let that open a window.
-    if engine == "ego" and os.getenv("YT_RESEARCH_ALLOW_VISIBLE_BROWSER") != "1":
-        return GeneralResult(
-            state="unavailable",
-            source="ego_lite",
-            summary="Visible browser disabled; use headless instead",
-        )
-    headless = engine != "ego"
-    adapter = headless_research if headless else ego_research
-    source = "playwright_headless" if headless else "ego_lite"
-    label = "Playwright Headless" if headless else "Ego Lite"
+async def _browser_result(jobs: list[dict], engine: str = "ego") -> GeneralResult:
+    # Legacy browser/headless aliases are native Ego, never Edge.
+    adapter = ego_research
+    source = "ego_lite"
+    label = "Native Ego Lite"
     try:
         batches = await adapter.collect(jobs)
     except (RuntimeError, ValueError, OSError, subprocess.TimeoutExpired) as exc:
@@ -443,7 +436,7 @@ async def search(settings: Settings, req: SearchRequest) -> GeneralResult:
         result = await _browser_result([job], req.engine)
     else:
         primary = await _legacy_search(settings, req)
-        if req.engine == "auto" and (primary.items or not headless_research.available()):
+        if req.engine == "auto" and (primary.items or not ego_research.executable()):
             return primary
         if primary.items and (
             req.order != "relevance" or req.published_after or req.published_before
@@ -463,7 +456,7 @@ async def channel(settings: Settings, req: ChannelRequest) -> GeneralResult:
     if req.engine in ("browser", "headless", "ego"):
         return await _browser_result([job], req.engine)
     primary = await _legacy_channel(settings, req)
-    if req.engine == "auto" and (primary.items or not headless_research.available()):
+    if req.engine == "auto" and (primary.items or not ego_research.executable()):
         return primary
     return _combine(primary, await _browser_result([job]), req.max_results)
 
@@ -687,7 +680,7 @@ def register(server, settings: Settings) -> None:
 
     @server.tool(
         name="youtube_search",
-        description="Search YouTube: API/yt-dlp; browser/headless invisible; hybrid supported.",
+        description="Search YouTube: API/yt-dlp; native Ego (browser/headless aliases); hybrid supported.",
         structured_output=True,
         annotations=annotations,
     )
@@ -705,7 +698,7 @@ def register(server, settings: Settings) -> None:
 
     @server.tool(
         name="youtube_channel_uploads",
-        description="Recent uploads: API/yt-dlp; browser/headless invisible; hybrid supported.",
+        description="Recent uploads: API/yt-dlp; native Ego (browser/headless aliases); hybrid supported.",
         structured_output=True,
         annotations=annotations,
     )
@@ -714,7 +707,7 @@ def register(server, settings: Settings) -> None:
 
     @server.tool(
         name="youtube_browser_channel_batch",
-        description="Batch: 12 channels, 3 tabs; browser/headless never open visible windows.",
+        description="Batch: 12 channels, 3 native Ego tabs; no automatic browser launch.",
         structured_output=True,
         annotations=annotations,
     )

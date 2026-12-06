@@ -12,7 +12,7 @@
         "<absolute-repository-path>/scripts/run-yt-research.ps1"
       ],
       "env": {
-        "YT_RESEARCH_ALLOW_VISIBLE_BROWSER": "0",
+        "EGO_SHARED_LIFECYCLE": "0",
         "YTNMCP_LOG_LEVEL": "INFO"
       }
     }

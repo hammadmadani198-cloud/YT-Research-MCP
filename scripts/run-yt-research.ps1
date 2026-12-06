@@ -17,7 +17,6 @@ New-Item -ItemType Directory -Path $TempRoot -Force | Out-Null
 $env:TEMP = $TempRoot
 $env:TMP = $TempRoot
 $env:TMPDIR = $TempRoot
-$env:PLAYWRIGHT_BROWSERS_PATH = Join-Path $Root 'data\playwright-browsers'
 if (-not $env:YT_RESEARCH_GO_TRANSCRIPT_BIN) {
     $GoBin = Join-Path $Root 'data\vendor-go-transcript\yt-transcript.exe'
     if (Test-Path -LiteralPath $GoBin -PathType Leaf) {
@@ -28,10 +27,7 @@ if (-not $env:YT_RESEARCH_GO_TRANSCRIPT_BIN) {
 if (-not $env:YT_RESEARCH_WATCH_ROOT) {
     $env:YT_RESEARCH_WATCH_ROOT = Join-Path $Root 'data\watch-engine'
 }
-# Visible Ego is opt-in via explicit host environment, never the default.
-if ($env:YT_RESEARCH_ALLOW_VISIBLE_BROWSER -ne '1') {
-    $env:YT_RESEARCH_ALLOW_VISIBLE_BROWSER = '0'
-}
+# Native Ego never auto-launches a visible window.
 Push-Location $Root
 try {
     & $Py -m youtube_niche_mcp.server

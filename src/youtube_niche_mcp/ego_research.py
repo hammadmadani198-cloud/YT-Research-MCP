@@ -22,7 +22,7 @@ WORKERS = 3
 
 # Uses the documented Ego v2 TaskSpace/Page API. No AI model calls.
 EXTRACT_CARDS = r"""() => {
-            if (location.hostname !== "www.youtube.com") return {blocked:true, rows:[]};
+            if (location.hostname !== "www.youtube.com" || /captcha|unusual traffic|verify (that )?you are human|access denied/i.test(document.title+" "+(document.body?.innerText||"").slice(0,1800))) return {blocked:true, rows:[]};
             const meta = window.ytInitialData?.metadata?.channelMetadataRenderer;
             const identity = {id:meta?.externalId||null, title:meta?.title||null,
               path:location.pathname,
@@ -57,6 +57,7 @@ EXTRACT_CARDS = r"""() => {
 _SCRIPT = (
     r"""
 const task = await taskSpace(INPUT.space);
+if(task.name!==INPUT.space||task.ownership!=="agent")throw Error("TaskSpace ownership mismatch");
 const results = [];
 try {
   const pages = [task.page("p1")];
@@ -258,28 +259,59 @@ def normalize(row: dict, key: str, identity: dict | None = None) -> dict | None:
     }
 
 
-def _launch_browser(root: Path) -> None:
-    app = root / "ego.exe"
-    if os.name != "nt" or not app.is_file():
-        raise RuntimeError("Ego Lite launcher unavailable")
-    try:
-        subprocess.Popen(
-            [str(app)],
-            cwd=str(root),
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
-        )
-    except OSError as exc:
-        raise RuntimeError("Ego Lite normal launch failed") from exc
-    deadline = time.monotonic() + 18
-    while time.monotonic() < deadline:
-        visible, _ = _browser_state(root)
-        if visible:
-            return
-        time.sleep(1)
-    # A hidden browser may still accept CLI requests; let the bounded call verify.
+def lifecycle_module():
+    if os.name != "nt" or os.getenv("EGO_SHARED_LIFECYCLE") != "1":
+        return None
+    import importlib.util
+    import sys
+
+    path = Path(
+        os.getenv("YT_RESEARCH_EGO_LIFECYCLE_PATH")
+        or r"D:\LocalMCPs\_Shared\EgoLifecycle\ego_lifecycle.py"
+    )
+    if not path.is_absolute():
+        raise RuntimeError("Shared Ego lifecycle path must be absolute")
+    if not path.is_file():
+        raise RuntimeError("Shared Ego lifecycle module unavailable")
+    name = "_local_ego_lifecycle"
+    if name not in sys.modules:
+        spec = importlib.util.spec_from_file_location(name, path)
+        if spec is None or spec.loader is None:
+            raise RuntimeError("Shared Ego lifecycle module unavailable")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        sys.modules[name] = module
+    return sys.modules[name]
+
+
+def lifecycle_lease(*, start=True, allow_visible=False):
+    import contextlib
+
+    module = lifecycle_module()
+    return (
+        module.operation(start=start, allow_visible=allow_visible)
+        if module
+        else contextlib.nullcontext()
+    )
+
+
+def lifecycle_status():
+    module = lifecycle_module()
+    return (
+        module.status()
+        if module
+        else {"enabled": False, "idle_seconds": 1800, "status": "disabled"}
+    )
+
+
+def running_invisible() -> bool:
+    if os.name != "nt":
+        return False
+    root = _app_root()
+    if not root:
+        return False
+    visible, version = _browser_state(root)
+    return bool(version and not visible)
 
 
 def _invoke(cli: str, script: str) -> subprocess.CompletedProcess:
@@ -314,47 +346,44 @@ def _run(jobs: list[dict]) -> list[dict]:
         cached = _CACHE.get(key)
         if cached and now - cached[0] < TTL:
             return json.loads(cached[1])
-        root = _app_root()
-        cli = executable()
-        if not cli:
-            raise RuntimeError("Ego Lite CLI not installed or onboarding incomplete")
-        launched = False
-        if root and (root / "ego.exe").is_file() and not _browser_state(root)[0]:
-            _launch_browser(root)
-            launched = True
-            cli = executable() or cli
-        result = _invoke(cli, script)
-        if _bootstrap_error(result) and root and (root / "ego.exe").is_file() and not launched:
-            _launch_browser(root)
-            cli = executable() or cli
+        with lifecycle_lease():
+            cli = executable()
+            if not cli:
+                raise RuntimeError("Ego Lite CLI not installed or onboarding incomplete")
+            if not running_invisible():
+                raise RuntimeError("Ego Lite background service unavailable or visible; no auto-launch fallback")
             result = _invoke(cli, script)
-        if result.returncode:
-            if _bootstrap_error(result):
-                raise RuntimeError("Ego Lite bootstrap unavailable after normal launch/retry")
-            raise RuntimeError("Ego Lite CLI failed; check app/onboarding")
-        lines = [
-            x
-            for x in (result.stdout + "\n" + result.stderr).splitlines()
-            if x.startswith("YT_EGO_RESULT:")
-        ]
-        if not lines:
-            raise RuntimeError("Ego Lite returned no structured output")
-        batches = json.loads(lines[-1].split(":", 1)[1])
-        output = []
-        for batch in batches:
-            seen = {}
-            for row in batch.get("rows", []):
-                record = normalize(row, batch["key"], batch.get("identity"))
-                if record:
-                    seen.setdefault(record["id"], record)
-            output.append(
-                {"key": batch["key"], "items": list(seen.values()), "warning": batch.get("warning")}
-            )
-        if any(b["items"] for b in output) and not any(b["warning"] for b in output):
-            if len(_CACHE) >= 64:
-                _CACHE.pop(next(iter(_CACHE)))
-            _CACHE[key] = (time.monotonic(), json.dumps(output))
-        return output
+            if result.returncode:
+                if _bootstrap_error(result):
+                    raise RuntimeError("Ego Lite bootstrap unavailable; no relaunch or retry")
+                raise RuntimeError("Ego Lite CLI failed; no browser fallback")
+            lines = [
+                x
+                for x in (result.stdout + "\n" + result.stderr).splitlines()
+                if x.startswith("YT_EGO_RESULT:")
+            ]
+            if not lines:
+                raise RuntimeError("Ego Lite returned no structured output")
+            batches = json.loads(lines[-1].split(":", 1)[1])
+            output = []
+            for batch in batches:
+                seen = {}
+                for row in batch.get("rows", []):
+                    record = normalize(row, batch["key"], batch.get("identity"))
+                    if record:
+                        seen.setdefault(record["id"], record)
+                output.append(
+                    {
+                        "key": batch["key"],
+                        "items": list(seen.values()),
+                        "warning": batch.get("warning"),
+                    }
+                )
+            if any(b["items"] for b in output) and not any(b["warning"] for b in output):
+                if len(_CACHE) >= 64:
+                    _CACHE.pop(next(iter(_CACHE)))
+                _CACHE[key] = (time.monotonic(), json.dumps(output))
+            return output
 
 
 async def collect(jobs: list[dict]) -> list[dict]:

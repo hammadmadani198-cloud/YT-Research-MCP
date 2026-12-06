@@ -1,28 +1,46 @@
-# Public browser research
+# Native Ego browser research
 
 ## Modes
-- `auto`: YouTube Data API, then yt-dlp, then headless when no primary items.
-- `headless`: Playwright with installed Microsoft Edge or bundled Chromium; no visible browser window.
-- `browser`: legacy alias for invisible headless mode.
-- `ego`: optional visible Ego Lite mode, disabled unless the local operator sets `YT_RESEARCH_ALLOW_VISIBLE_BROWSER=1`.
-- `hybrid`: combine primary and headless evidence; filtered primary results are not mixed with unfiltered browser cards.
+- auto: YouTube Data API, then yt-dlp; Native Ego if no primary items and the CLI is available.
+- ego, browser, headless: the same Native Ego backend. Edge and Playwright are disabled.
+- hybrid: combine primary and native browser evidence; retain verified metadata and filters.
 
-For search and channel uploads, choose `engine`. For `youtube_browser_channel_batch`, pass 1-12 unique UC channel IDs and `max_results` 1-100 per channel. Default engine is headless. Set `enrich_metadata: false` for browser-only operation; otherwise the server may use the configured YouTube Data API to verify ownership and fill exact fields, in groups of 50 IDs. No AI provider is needed. Exact data is never inferred from abbreviations.
+Browser batch accepts up to 12 unique channel IDs, up to 100 cards per channel,
+and three workers. Default engine is ego. Set enrich_metadata=false for browser-only
+collection; otherwise API verification can fill exact fields in groups of 50.
 
-## Setup
-Run from the project root in the existing virtual environment:
-```powershell
-.\.venv\Scripts\python.exe -m pip install -e ".[headless]"
-```
-Installed Microsoft Edge is preferred; for systems without Edge:
-```powershell
-$env:PLAYWRIGHT_BROWSERS_PATH = Join-Path (Get-Location) 'data\playwright-browsers'
-.\.venv\Scripts\python.exe -m playwright install --only-shell chromium
-```
-For Ego Lite, install from https://lite.ego.app/, complete onboarding, and verify `ego-browser nodejs -e "console.log('ready')"`. The adapter detects the running browser version and normally launches the browser if needed. One bootstrap retry is allowed. No account login, cookie import, proxy bypass, or security-setting changes are required.
+## Installation and readiness
+
+Follow yt-research-portable-setup.md. Install and onboard Ego Lite separately and
+provide an available background service with no visible browser window. Use
+youtube_ego_health to inspect readiness. Native research does not automatically open
+a visible browser or launch Edge as a fallback. The optional shared lifecycle manager
+is a separate local dependency and is disabled by default in the portable setup.
+No account login, cookie import, proxy bypass or security-setting changes are required.
+
+## Native watch-page tools
+
+youtube_ego_video_metadata, youtube_ego_comments, youtube_ego_transcript,
+youtube_ego_video_state, youtube_ego_playback, youtube_ego_frames and youtube_ego_health.
+These tools use owned native TaskSpaces and bounded observations. Comments are samples,
+transcript panel coverage is not proof of complete speech, and PNG frames are returned
+only when ordinary rendered-video canvas access permits. Ads, buffering and protected
+media may prevent an operation; missing data is not inferred. No ad skipping,
+access-control bypass, or forced media download. Profile/network isolation is unverified.
+Cleanup status is reported; retained or user-owned TaskSpaces are not taken over.
 
 ## Evidence and limits
-Channel page external ID and videos route are checked; conflicting canonical/channel paths are rejected. `listed_on_channel_id` is listing evidence, not individual upload ownership. `channel_name_source` identifies page-title versus card evidence. `ownership_status` distinguishes card links, unverified ownership and Data API verification. Conflicting API ownership is excluded; unavailable API records remain unverified. `browser_evidence` preserves raw values. Browser search ranking and publication date filters are not guaranteed; use API for those. Results can be partial even when a page loads. Browser pagination and site layout limit completeness, especially 100-video requests. The per-target counts and warnings expose shortages. Three workers; bounded headless queue, per-channel and overall budgets; Ego batches run in waves and retain completed waves. A blocked or unavailable page is not bypassed.
+
+Channel page identity and listing routes are checked. Listing membership is not
+individual upload ownership; optional API verification supplies exact metadata and
+excludes conflicting ownership. Relative dates and abbreviated counts remain raw.
+Browser ordering and publication filters are not guaranteed. Partial results, per-target
+counts and warnings identify limitations. Batches use bounded waves and preserve completed
+waves. No repeated relaunch or provider cycling to evade restrictions.
 
 ## Troubleshooting
-Check MCP health and dependencies; use headless if a visible Ego window is undesirable. If Ego bootstrap fails, open it normally, finish onboarding, and ensure matching installed CLI version. If headless fails, verify Edge or Chromium availability and network access. Retry smaller batches if timeout or busy. Do not restart unrelated tunnels or processes. Tests: `python -m pytest -q -p no:cacheprovider`; lint: `python -m ruff check src tests`; dependency check: `python -m pip check`.
+
+Check the native health tool, installation, background state and matching CLI version.
+Retry smaller eligible requests after ordinary transient failures. Respect restrictions
+and rate limits. Do not restart unrelated browsers or tunnels. Tests: python -m pytest;
+dependency check: python -m pip check.

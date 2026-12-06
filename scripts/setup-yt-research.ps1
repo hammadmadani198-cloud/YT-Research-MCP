@@ -33,26 +33,13 @@ try {
     $env:TMP = $TempRoot
     $env:TMPDIR = $TempRoot
     # Install all working general-profile providers, without touching global Python.
-    & $Py -m pip install --no-cache-dir --disable-pip-version-check -e '.[headless,transcripts]'
+    & $Py -m pip install --no-cache-dir --disable-pip-version-check -e '.[transcripts]'
     if ($LASTEXITCODE -ne 0) { throw 'General profile dependency installation failed' }
     & $Py -m pip check
     if ($LASTEXITCODE -ne 0) { throw 'Dependency verification failed' }
 
-    $env:PLAYWRIGHT_BROWSERS_PATH = Join-Path $Root 'data\playwright-browsers'
-    $EdgeFound = $false
-    foreach ($BaseDir in @(${env:ProgramFiles(x86)},$env:ProgramFiles,$env:LOCALAPPDATA)) {
-        if ($BaseDir -and (Test-Path -LiteralPath (Join-Path $BaseDir 'Microsoft\Edge\Application\msedge.exe'))) {
-            $EdgeFound = $true
-            break
-        }
-    }
-    if (-not $EdgeFound -and -not $SkipBrowserInstall) {
-        & $Py -m playwright install --only-shell chromium
-        if ($LASTEXITCODE -ne 0) { throw 'Headless Chromium installation failed' }
-    }
-    if (-not $EdgeFound -and $SkipBrowserInstall) {
-        Write-Warning 'Browser download skipped; headless requires a usable installed browser.'
-    }
+    # Native Ego is an independently installed app; no Edge or Chromium download.
+    Write-Host 'Native Ego Lite must already be installed, onboarded and running in background.'
     & $Py (Join-Path $PSScriptRoot 'check-yt-research.py')
     if ($LASTEXITCODE -ne 0) { throw 'General MCP registration/dependency check failed' }
     Write-Host 'Setup complete. Launch scripts/run-yt-research.ps1 from your MCP host (stdio).'

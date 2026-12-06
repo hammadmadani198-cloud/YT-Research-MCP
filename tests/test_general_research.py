@@ -35,6 +35,13 @@ async def test_general_profile_has_no_niche_or_watchlist_tools(monkeypatch):
             "youtube_view_history",
             "youtube_export_outliers",
             "youtube_get_transcript",
+            "youtube_ego_video_metadata",
+            "youtube_ego_comments",
+            "youtube_ego_transcript",
+            "youtube_ego_video_state",
+            "youtube_ego_playback",
+            "youtube_ego_frames",
+            "youtube_ego_health",
         }
         status = await client.read_resource("yt-research://status")
         data = json.loads(status.contents[0].text)

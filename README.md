@@ -1,15 +1,17 @@
 # YT Research — YouTube Research MCP
 
 A Python MCP server for evidence-grounded public YouTube research.
-**16 registered general research tools**, including headless browser batch research,
-YouTube metadata, outliers and caption retrieval.
+**23 registered general research tools**, including Native Ego browser research,
+video metadata, comments, transcript panel, playback checks and rendered PNG frames.
 
 ## Capabilities
 - Search public videos and retrieve public video/channel metadata.
-- Invisible Playwright Headless browser discovery and channel batches (up to 12
-  channels, 100 cards each, 3 workers); optional API metadata verification.
-- Auto, headless, legacy browser alias, hybrid and optional explicit Ego modes.
-  Visible Ego Lite requires a separate installation and explicit opt-in.
+- Native Ego browser discovery and channel batches (up to 12 channels,
+  100 requested cards each, 3 workers); optional API metadata verification.
+- Auto, hybrid, ego, browser and headless modes; browser/headless are Native
+  Ego aliases. Edge and Playwright are disabled.
+- Seven native watch-page tools for metadata, comments, transcript panel,
+  video state, playback, rendered frames and health. Results may be partial.
 - Paginate up to 300 uploads; identify provisional 2x/5x/10x
   current-view age-cohort outliers and recent 30/90-day publishing windows.
 - Plan four video-inspection stages and review evidence-labelled Watch jobs.
@@ -23,10 +25,12 @@ YouTube metadata, outliers and caption retrieval.
 Clone or extract the source into any Windows directory. Run:
   powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup-yt-research.ps1
 
-The installer creates a local virtual environment and installs the MCP,
-Playwright Headless, youtube-transcript-api and yt-dlp. It uses installed
-Edge or downloads a checkout-local Chromium headless shell, and verifies
-the 16 registered general tools offline. No paid API is needed for setup.
+The installer creates a local virtual environment, installs the MCP,
+youtube-transcript-api and yt-dlp, and verifies all 23 tool registrations.
+No Playwright or Chromium download is needed. Install and onboard Ego Lite
+separately; its invisible background service must be available.
+The optional shared lifecycle manager is separate and not bundled.
+No paid API is needed for core setup.
 
 Connect the local host using docs/mcp-config.yt-research.example.json
 and replace its checkout path placeholder. The stdio launcher is

@@ -9,6 +9,7 @@ from youtube_niche_mcp import (
     export_research,
     general_research,
     inspection_research,
+    native_video_research,
     outlier_research,
     snapshot_research,
     transcript_research,
@@ -65,7 +66,7 @@ def create_server(settings: Settings | None = None, **runtime_options) -> Public
             version=__version__,
             instructions=(
                 "General public YouTube research only. YouTube Data API first, yt-dlp fallback, "
-                "optional local Ego Lite browser, local Watch Video engine. "
+                "native background Ego Lite browser (legacy headless/browser aliases), local Watch Video engine. "
                 "No niche approval rules, no NexLev and no other MCP."
             ),
         )
@@ -89,6 +90,13 @@ def create_server(settings: Settings | None = None, **runtime_options) -> Public
             "youtube_view_history",
             "youtube_export_outliers",
             "youtube_get_transcript",
+            "youtube_ego_video_metadata",
+            "youtube_ego_comments",
+            "youtube_ego_transcript",
+            "youtube_ego_video_state",
+            "youtube_ego_playback",
+            "youtube_ego_frames",
+            "youtube_ego_health",
         }
 
         @server.resource("yt-research://status", mime_type="application/json")
@@ -101,8 +109,9 @@ def create_server(settings: Settings | None = None, **runtime_options) -> Public
                     "niche_decision_rules": "disabled",
                     "nexlev": "disabled",
                     "external_mcp": "none",
-                    "data_priority": ["youtube_data_api", "yt_dlp", "playwright_headless"],
-                    "headless_available": general_research.headless_research.available(),
+                    "data_priority": ["youtube_data_api", "yt_dlp", "ego_lite"],
+                    "edge_enabled": False,
+                    "native_background_only": True,
                     "ego_cli_available": general_research.ego_research.executable() is not None,
                     "watch": "local_watch_engine",
                     "youtube_api_key_present": bool(settings.youtube_api_key),
@@ -115,6 +124,7 @@ def create_server(settings: Settings | None = None, **runtime_options) -> Public
         snapshot_research.register(server, settings)
         export_research.register(server, settings)
         transcript_research.register(server)
+        native_video_research.register(server)
         return server
     server = PublicMCPServer(
         "YouTubeNicheFinderMCP",

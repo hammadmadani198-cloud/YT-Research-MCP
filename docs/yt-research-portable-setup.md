@@ -1,70 +1,74 @@
 # YT Research: portable Windows setup
 
-This is the current general-profile installation, not the historical Phase 8 niche profile.
-The source package can be cloned or extracted to any Windows directory. It does not
-contain the author's virtual environment, database, API keys, tunnel, browser profile,
-third-party Go binary or Watch engine. Install local prerequisites on each machine.
+This is the current 23-tool general YT Research profile. Clone or extract it to any
+Windows directory. It does not contain the author's credentials, virtual environment,
+browser profile, tunnel, databases, Go executable, Watch engine or shared Ego lifecycle
+runtime. Install local prerequisites on each machine.
 
 ## Install or update
 
-Install Python 3.12 (verified baseline), Git if cloning, and Microsoft Edge (or allow the
-setup to download Playwright Chromium headless shell). From the checkout in PowerShell:
+Install Python 3.12 (verified baseline) and Git if cloning. From the checkout:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup-yt-research.ps1
 ```
 
-If the Python launcher cannot find 3.12, supply the installed Python executable:
+If necessary, supply an installed Python executable with -PythonExe.
+The installer creates a checkout-local .venv, installs the MCP and transcript
+dependencies, checks package compatibility and verifies 23 tool registrations offline.
+No Playwright, Edge or Chromium download is required. The old -SkipBrowserInstall
+switch is retained for compatibility only. Re-run setup after updating source;
+recreate .venv after moving the checkout.
 
-```powershell
-.\scripts\setup-yt-research.ps1 -PythonExe 'C:\path\to\python.exe'
-```
+## Connect an MCP host
 
-The script creates a checkout-local .venv, installs the current MCP, Playwright,
-youtube-transcript-api and yt-dlp, checks dependencies and verifies all 16 registered
-general tools without contacting YouTube. Edge is preferred; if absent, browser files
-are downloaded to data/playwright-browsers. Use -SkipBrowserInstall only if the browser
-will be installed separately. Re-run setup after pulling a new source version; recreate
-.venv after moving the checkout to a different path or machine.
-
-## Connect a local MCP host
-
-Use docs/mcp-config.yt-research.example.json, replacing the placeholder checkout path
-with your absolute path. The command launches scripts/run-yt-research.ps1 via stdio.
+Use docs/mcp-config.yt-research.example.json and replace the checkout path placeholder.
 The launcher selects the general profile, disables NexLev, sets checkout-relative
-runtime paths and exposes the local yt-dlp executable on PATH. It does not start a
-tunnel, install a scheduled task, or expose a public server. Supply secrets via your
-host's environment or protected secret configuration. Set your own YOUTUBE_API_KEY
-for official API and exact metadata; without it, supported fallback paths remain
-available with limited evidence. Do not commit real keys.
+runtime paths, and puts local yt-dlp on PATH. It does not publish a tunnel.
+Provide your own YOUTUBE_API_KEY through protected host configuration for exact
+official API data. Never commit actual keys.
 
-## Current capabilities and optional components
+## Native Ego browser
 
-- 16 registered general tools: search, video details, channel uploads, browser batch,
-  deep uploads, outliers, inspection, snapshots, exports, transcript and Watch tools.
-- Headless/browser alias: invisible Playwright; batch up to 12 channels / 100 cards
-  each / 3 workers. Hybrid combines API and browser evidence; exact filters and
-  ownership require verification. See browser-research.md.
-- Ego Lite: optional separate installation and onboarding. Set YT_RESEARCH_ALLOW_VISIBLE_BROWSER=1
-  only when visible browser use is wanted; engine=ego requires a host with the current schema.
-- Captions: transcript API and yt-dlp are installed. Optional Go fallback requires
-  a locally obtained, trusted executable and permission to use it. Set
-  YT_RESEARCH_GO_TRANSCRIPT_BIN to its absolute path, or place it at
-  data/vendor-go-transcript/yt-transcript.exe. Source and binary are not bundled.
-- Watch: four tools register, but the separate engine is not bundled. Configure
-  YT_RESEARCH_WATCH_ROOT to the independently installed local Watch project if needed.
-  Watch's deferred reliability limitation remains. No paid services are required
-  for the core research setup; optional external services have their own terms.
-- Data and snapshots are local to this checkout by default. Back them up separately.
-  Do not copy personal credentials, runtime folders or database contents into GitHub.
+Install and onboard Ego Lite separately from https://lite.ego.app/. Its background
+service must be available with no visible browser window. The native adapter detects
+the installed CLI; YT_RESEARCH_EGO_CLI may specify its absolute path.
+Browser, headless and ego engine values all use the native Ego adapter, not Playwright.
+Use youtube_ego_health to inspect readiness. If the background service is not ready,
+the default standalone configuration reports unavailable; no visible window or other
+browser is launched.
+
+The original laptop optionally uses a separately installed shared lifecycle manager.
+It is not included in this source package. Leave EGO_SHARED_LIFECYCLE unset on a
+standalone installation. Advanced operators with that trusted compatible manager can
+set EGO_SHARED_LIFECYCLE=1 and YT_RESEARCH_EGO_LIFECYCLE_PATH to its absolute
+ego_lifecycle.py file path. Without a path override, the historical local Windows
+manager location is used. This optional manager has its own start/idle behavior.
+Do not copy the author's runtime state or lock files.
+
+## Current capabilities
+
+- All 16 previous general tools remain registered; seven Native Ego tools add public
+  video metadata, sampled comments, paginated transcript panel reading, player state,
+  playback checks, up to three timestamped PNG frames and health reporting.
+- Native browser discovery and batches: up to 12 channels, 100 requested cards each,
+  three workers. Exact metadata and ownership may be verified by the Data API.
+- Native watch-page evidence is bounded and may be unavailable or partial.
+  Advertisements, buffering, protected media and site restrictions can prevent
+  playback or frame collection. No protection bypass or forced access.
+- Existing caption retrieval remains separate: youtube-transcript-api, yt-dlp,
+  and optional trusted local Go executable (YT_RESEARCH_GO_TRANSCRIPT_BIN or
+  data/vendor-go-transcript/yt-transcript.exe). Go is not bundled.
+- Watch tools remain optional and require a separately installed local engine
+  configured via YT_RESEARCH_WATCH_ROOT. Its existing limitations remain.
+- No private analytics, browser data, API keys, or media are bundled.
 
 ## Verify
 
-The setup performs an offline dependency and MCP registration check. To repeat:
 ```powershell
 .\.venv\Scripts\python.exe .\scripts\check-yt-research.py
 ```
-This is not a guarantee of external provider access or completeness. Test public
-search, browser batch and captions through your own MCP host. For developer tests,
-install the dev extra and use pytest. The unified smart collection V1 roadmap is
-proposed work, not a shipped feature.
+
+Offline registration does not guarantee live browser readiness or provider access.
+Check youtube_ego_health and use small public research requests. See browser-research.md.
+Unified collection V1 remains proposed work, not a completed feature.

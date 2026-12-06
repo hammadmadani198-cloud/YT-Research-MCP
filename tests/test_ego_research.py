@@ -23,7 +23,7 @@ def test_browser_normalize_preserves_uncertainty():
 
 def test_browser_cli_contract_and_cache(monkeypatch):
     e._CACHE.clear()
-    monkeypatch.setattr(e, "_app_root", lambda: None)
+    monkeypatch.setattr(e, "running_invisible", lambda: True)
     monkeypatch.setattr(e, "executable", lambda: "fake.exe")
     calls = []
 
@@ -70,7 +70,6 @@ async def test_browser_modes_and_batch(monkeypatch):
 
     monkeypatch.setenv("YT_RESEARCH_ALLOW_VISIBLE_BROWSER", "1")
     monkeypatch.setattr(e, "collect", collect)
-    monkeypatch.setattr(g.headless_research, "collect", collect)
     monkeypatch.setattr(g, "_legacy_search", legacy)
     a = await g.search(Settings(), g.SearchRequest(query="test", engine="ego", order="date"))
     assert a.source == "ego_lite" and a.state == "partial"
@@ -99,96 +98,46 @@ async def test_browser_missing_is_not_success(monkeypatch):
     assert result.state == "unavailable" and not result.items
 
 
-@pytest.mark.parametrize("visible,fail_first", [(False, False), (True, True), (True, False)])
-def test_normal_launch_and_bootstrap_recovery(monkeypatch, tmp_path, visible, fail_first):
+def test_native_no_launch_when_background_unavailable(monkeypatch):
     e._CACHE.clear()
-    (tmp_path / "ego.exe").touch()
-    monkeypatch.setattr(e, "_app_root", lambda: tmp_path)
-    monkeypatch.setattr(e, "_browser_state", lambda root: (visible, "0.6.4.23"))
-    launches = []
-    calls = []
-    monkeypatch.setattr(e, "_launch_browser", lambda root: launches.append(root))
-    monkeypatch.setattr(e, "executable", lambda: "new.exe" if launches else "old.exe")
-
-    def invoke(cli, script):
-        calls.append(cli)
-        if fail_first and len(calls) == 1:
-            return subprocess.CompletedProcess([], 5, "", "Failed to connect to ego_cli bootstrap")
-        data = [
-            {
-                "key": "recovery",
-                "rows": [{"href": "/watch?v=abcdefghijk", "title": "Recovered"}],
-                "warning": None,
-            }
-        ]
-        return subprocess.CompletedProcess([], 0, "", "YT_EGO_RESULT:" + json.dumps(data))
-
-    monkeypatch.setattr(e, "_invoke", invoke)
-    result = e._run([e.search_job("recovery", 1)])
-    assert result[0]["items"][0]["title"] == "Recovered"
-    assert len(launches) == int(not visible or fail_first)
-    assert calls[-1] == ("new.exe" if launches else "old.exe")
-    assert len(calls) == (2 if fail_first else 1)
-    e._CACHE.clear()
-
-
-def test_bootstrap_recovery_is_bounded(monkeypatch, tmp_path):
-    e._CACHE.clear()
-    (tmp_path / "ego.exe").touch()
-    monkeypatch.setattr(e, "_app_root", lambda: tmp_path)
-    monkeypatch.setattr(e, "_browser_state", lambda root: (True, "0.6.4.23"))
     monkeypatch.setattr(e, "executable", lambda: "fake.exe")
-    launches = []
-    calls = []
-    monkeypatch.setattr(e, "_launch_browser", lambda root: launches.append(root))
+    monkeypatch.setattr(e, "running_invisible", lambda: False)
+    monkeypatch.setattr(e, "_invoke", lambda *a: pytest.fail("CLI must not run"))
+    with pytest.raises(RuntimeError, match="no auto-launch"):
+        e._run([e.search_job("unavailable", 1)])
 
-    def invoke(cli, script):
-        calls.append(cli)
+
+def test_native_bootstrap_failure_no_retry(monkeypatch):
+    e._CACHE.clear()
+    monkeypatch.setattr(e, "executable", lambda: "fake.exe")
+    monkeypatch.setattr(e, "running_invisible", lambda: True)
+    calls = []
+
+    def invoke(*args):
+        calls.append(args)
         return subprocess.CompletedProcess([], 5, "", "Failed to connect to ego_cli bootstrap")
 
     monkeypatch.setattr(e, "_invoke", invoke)
-    with pytest.raises(RuntimeError, match="after normal launch/retry"):
+    with pytest.raises(RuntimeError, match="no relaunch or retry"):
         e._run([e.search_job("failure", 1)])
-    assert len(launches) == 1 and len(calls) == 2
-
-
-def test_non_bootstrap_error_does_not_relaunch(monkeypatch, tmp_path):
-    e._CACHE.clear()
-    (tmp_path / "ego.exe").touch()
-    monkeypatch.setattr(e, "_app_root", lambda: tmp_path)
-    monkeypatch.setattr(e, "_browser_state", lambda root: (True, "0.6.4.23"))
-    monkeypatch.setattr(e, "executable", lambda: "fake.exe")
-    monkeypatch.setattr(e, "_launch_browser", lambda root: pytest.fail("unexpected launch"))
-    monkeypatch.setattr(
-        e, "_invoke", lambda *args: subprocess.CompletedProcess([], 1, "", "Other error")
-    )
-    with pytest.raises(RuntimeError, match="CLI failed"):
-        e._run([e.search_job("other", 1)])
+    assert len(calls) == 1
 
 
 @pytest.mark.anyio
-async def test_headless_default_and_explicit_ego(monkeypatch):
+async def test_all_browser_aliases_use_native(monkeypatch):
     calls = []
 
-    async def headless(jobs):
-        calls.append("headless")
+    async def collect(jobs):
+        calls.append(jobs)
         return [{"key": j["key"], "items": [], "warning": None} for j in jobs]
 
-    async def ego(jobs):
-        calls.append("ego")
-        return [{"key": j["key"], "items": [], "warning": None} for j in jobs]
-
-    monkeypatch.setattr(g.headless_research, "collect", headless)
-    monkeypatch.setenv("YT_RESEARCH_ALLOW_VISIBLE_BROWSER", "1")
-    monkeypatch.setattr(e, "collect", ego)
-    ids = ["UC" + "A" * 22]
-    assert (
-        await g.browser_batch(g.BrowserBatchRequest(channel_ids=ids))
-    ).source == "playwright_headless"
-    assert (
-        await g.browser_batch(g.BrowserBatchRequest(channel_ids=ids, engine="ego"))
-    ).source == "ego_lite"
-    assert calls == ["headless", "ego"]
+    monkeypatch.setattr(e, "collect", collect)
+    for mode in ("browser", "headless", "ego"):
+        result = await g.browser_batch(
+            g.BrowserBatchRequest(channel_ids=["UC" + "A" * 22], engine=mode)
+        )
+        assert result.source == "ego_lite"
+    assert len(calls) == 3
 
 
 def test_channel_listing_identity_and_owner_separation():
@@ -286,27 +235,16 @@ async def test_ego_failed_wave_preserves_completed_wave(monkeypatch):
 
 
 @pytest.mark.anyio
-async def test_legacy_browser_never_launches_visible(monkeypatch):
+async def test_legacy_aliases_use_ego_without_visible_opt_in(monkeypatch):
     monkeypatch.delenv("YT_RESEARCH_ALLOW_VISIBLE_BROWSER", raising=False)
 
-    async def headless(jobs):
+    async def collect(jobs):
         return [{"key": j["key"], "items": [], "warning": None} for j in jobs]
 
-    async def forbidden(jobs):
-        pytest.fail("Visible browser must not launch")
-
-    monkeypatch.setattr(g.headless_research, "collect", headless)
-    monkeypatch.setattr(e, "collect", forbidden)
-    key = "UC" + "A" * 22
-    assert (
-        await g.browser_batch(g.BrowserBatchRequest(channel_ids=[key], engine="browser"))
-    ).source == "playwright_headless"
+    monkeypatch.setattr(e, "collect", collect)
     assert (
         await g.search(Settings(), g.SearchRequest(query="test", engine="browser"))
-    ).source == "playwright_headless"
+    ).source == "ego_lite"
     assert (
-        await g.channel(Settings(), g.ChannelRequest(channel_id=key, engine="browser"))
-    ).source == "playwright_headless"
-    assert (
-        await g.browser_batch(g.BrowserBatchRequest(channel_ids=[key], engine="ego"))
-    ).state == "unavailable"
+        await g.channel(Settings(), g.ChannelRequest(channel_id="UC" + "A" * 22, engine="headless"))
+    ).source == "ego_lite"

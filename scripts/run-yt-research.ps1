@@ -17,12 +17,8 @@ New-Item -ItemType Directory -Path $TempRoot -Force | Out-Null
 $env:TEMP = $TempRoot
 $env:TMP = $TempRoot
 $env:TMPDIR = $TempRoot
-if (-not $env:YT_RESEARCH_GO_TRANSCRIPT_BIN) {
-    $GoBin = Join-Path $Root 'data\vendor-go-transcript\yt-transcript.exe'
-    if (Test-Path -LiteralPath $GoBin -PathType Leaf) {
-        $env:YT_RESEARCH_GO_TRANSCRIPT_BIN = $GoBin
-    }
-}
+# Transcript requests use Native Ego exclusively.
+Remove-Item Env:YT_RESEARCH_GO_TRANSCRIPT_BIN -ErrorAction SilentlyContinue
 # Watch is optional; never accidentally depend on the original author's D: path.
 if (-not $env:YT_RESEARCH_WATCH_ROOT) {
     $env:YT_RESEARCH_WATCH_ROOT = Join-Path $Root 'data\watch-engine'

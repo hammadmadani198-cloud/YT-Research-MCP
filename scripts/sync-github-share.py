@@ -66,16 +66,17 @@ video metadata, comments, transcript panel, playback checks and rendered PNG fra
 - Plan four video-inspection stages and review evidence-labelled Watch jobs.
 - Save public view snapshots for future actual historical view checkpoints.
 - Export evidence as local JSON/CSV. Local data is not shared.
-- Retrieve public captions with timestamps using youtube_get_transcript:
-  transcript API first, yt-dlp second, optional local Go InnerTube third.
-  Go source/binary are not included in this shared repository.
+- Both transcript tools use Native Ego exclusively, reading the public
+  transcript panel. JSON/text and approximate SRT are supported by
+  youtube_get_transcript; language and full coverage are unverified.
+  No Transcript API, yt-dlp or Go caption fallback.
 
 ## Portable Windows setup (Python 3.12+)
 Clone or extract the source into any Windows directory. Run:
   powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup-yt-research.ps1
 
-The installer creates a local virtual environment, installs the MCP,
-youtube-transcript-api and yt-dlp, and verifies all 23 tool registrations.
+The installer creates a local virtual environment, installs the MCP
+and yt-dlp for metadata research, and verifies all 23 tool registrations.
 No Playwright or Chromium download is needed. Install and onboard Ego Lite
 separately; its invisible background service must be available.
 The optional shared lifecycle manager is separate and not bundled.
@@ -84,7 +85,7 @@ No paid API is needed for core setup.
 Connect the local host using docs/mcp-config.yt-research.example.json
 and replace its checkout path placeholder. The stdio launcher is
 scripts/run-yt-research.ps1. Supply your own YOUTUBE_API_KEY through the
-host environment for official API metadata. Optional Go and Watch paths
+host environment for official API metadata. Optional Watch paths
 must refer to separately installed local components. Re-run setup after
 updating the source; recreate the virtual environment if relocating it.
 

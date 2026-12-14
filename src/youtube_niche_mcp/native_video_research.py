@@ -514,7 +514,8 @@ async def observe(operation: str, req: NativeVideoRequest) -> GeneralResult:
             else None
         )
         meta["note"] = (
-            "Bounded rendered transcript; observed DOM coverage is not proof of complete speech. Existing caption providers remain separate."
+            "Bounded rendered transcript; observed DOM coverage is not proof of complete speech. "
+            "Both transcript tools use Native Ego only."
         )
 
     return GeneralResult(
@@ -636,7 +637,10 @@ def register(server):
 
     @server.tool(
         name="youtube_ego_transcript",
-        description="Read public transcript via persistent native Page, expanded description and modern/legacy selectors. Paginated; existing caption tool remains separate.",
+        description=(
+            "Read public transcript via persistent Native Ego Page, expanded description "
+            "and modern/legacy selectors. Paginated; no other caption provider."
+        ),
         structured_output=True,
         annotations=annotations,
     )

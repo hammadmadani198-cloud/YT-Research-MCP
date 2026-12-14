@@ -14,8 +14,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup-yt-research.
 ```
 
 If necessary, supply an installed Python executable with -PythonExe.
-The installer creates a checkout-local .venv, installs the MCP and transcript
-dependencies, checks package compatibility and verifies 23 tool registrations offline.
+The installer creates a checkout-local .venv, installs the MCP and yt-dlp for metadata,
+checks package compatibility and verifies 23 tool registrations offline.
 No Playwright, Edge or Chromium download is required. The old -SkipBrowserInstall
 switch is retained for compatibility only. Re-run setup after updating source;
 recreate .venv after moving the checkout.
@@ -56,9 +56,10 @@ Do not copy the author's runtime state or lock files.
 - Native watch-page evidence is bounded and may be unavailable or partial.
   Advertisements, buffering, protected media and site restrictions can prevent
   playback or frame collection. No protection bypass or forced access.
-- Existing caption retrieval remains separate: youtube-transcript-api, yt-dlp,
-  and optional trusted local Go executable (YT_RESEARCH_GO_TRANSCRIPT_BIN or
-  data/vendor-go-transcript/yt-transcript.exe). Go is not bundled.
+- Both transcript tools use the public Native Ego transcript panel exclusively.
+  The general transcript tool keeps URL/ID input, pagination, JSON/text and approximate
+  SRT. Exact cue durations and language selection are unverified. If Ego or captions
+  are unavailable, no alternative provider is called. yt-dlp remains for metadata.
 - Watch tools remain optional and require a separately installed local engine
   configured via YT_RESEARCH_WATCH_ROOT. Its existing limitations remain.
 - No private analytics, browser data, API keys, or media are bundled.

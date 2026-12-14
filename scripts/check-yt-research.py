@@ -19,7 +19,7 @@ async def check() -> None:
     os.environ["YTNMCP_RESEARCH_ONLY"] = "1"
     os.environ["YT_RESEARCH_ALLOW_VISIBLE_BROWSER"] = "0"
     os.environ["PATH"] = str(Path(sys.executable).parent) + os.pathsep + os.environ.get("PATH", "")
-    for name in ("mcp", "youtube-transcript-api", "yt-dlp"):
+    for name in ("mcp", "yt-dlp"):
         print(f"{name}: {importlib.metadata.version(name)}")
     if not shutil.which("yt-dlp"):
         raise RuntimeError("yt-dlp executable not found in local environment")
